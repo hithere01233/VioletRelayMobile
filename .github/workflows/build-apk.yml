@@ -36,19 +36,16 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android project
-        run: unzip -q VioletRelay-Mobile-Android-Preview.zip -d source
-
       - name: Build APK
-        run: gradle --no-daemon -p source/VioletRelayMobile :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: Verify APK
-        run: test -s source/VioletRelayMobile/app/build/outputs/apk/debug/app-debug.apk
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: violet-relay-mobile-debug-apk
-          path: source/VioletRelayMobile/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
