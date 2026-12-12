@@ -12,12 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
@@ -28,17 +29,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF080B13)
-private val Panel = Color(0xB81C2433)
-private val Edge = Color(0x45FFFFFF)
-private val Cyan = Color(0xFF8CE7FF)
-private val Lavender = Color(0xFFB9A8FF)
+private val Ink = Color(0xFF20232B)
+private val Muted = Color(0xFF777D89)
+private val Violet = Color(0xFF7758E8)
+private val Blue = Color(0xFF55B9F5)
+private val GlassEdge = Color(0xFFFFFFFF)
 
 data class Receiver(val name: String, val host: String, val port: Int)
 
@@ -57,9 +59,7 @@ class MainActivity : ComponentActivity() {
                     uri,
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-            } catch (_: SecurityException) {
-                // Some document providers do not offer persistable permissions.
-            }
+            } catch (_: SecurityException) {}
             selectedUri = uri
         }
     }
@@ -69,11 +69,13 @@ class MainActivity : ComponentActivity() {
         nsd = getSystemService(Context.NSD_SERVICE) as NsdManager
         setContent {
             MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = Ink,
-                    surface = Panel,
-                    primary = Cyan,
-                    secondary = Lavender
+                colorScheme = lightColorScheme(
+                    background = Color(0xFFF4F5F8),
+                    surface = Color.White,
+                    primary = Violet,
+                    secondary = Blue,
+                    onBackground = Ink,
+                    onSurface = Ink
                 )
             ) {
                 RelayHome(
@@ -97,26 +99,19 @@ class MainActivity : ComponentActivity() {
             override fun onDiscoveryStarted(serviceType: String) {
                 runOnUiThread { scanStatus = "Searching your local network…" }
             }
-
             override fun onServiceFound(service: NsdServiceInfo) {
                 manager.resolveService(service, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-                        // Receiver could disappear during discovery; ignore and continue scanning.
-                    }
-
+                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(info: NsdServiceInfo) {
                         val host = info.host?.hostAddress ?: return
                         val item = Receiver(info.serviceName, host, info.port)
                         runOnUiThread {
-                            if (found.none { it.name == item.name && it.host == item.host }) {
-                                found.add(item)
-                            }
+                            if (found.none { it.name == item.name && it.host == item.host }) found.add(item)
                             scanStatus = "${found.size} receiver(s) found"
                         }
                     }
                 })
             }
-
             override fun onServiceLost(service: NsdServiceInfo) {
                 runOnUiThread {
                     found.removeAll { it.name == service.serviceName }
@@ -124,22 +119,15 @@ class MainActivity : ComponentActivity() {
                     scanStatus = "${found.size} receiver(s) found"
                 }
             }
-
             override fun onDiscoveryStopped(serviceType: String) {}
-
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 runOnUiThread { scanStatus = "Discovery failed ($errorCode)" }
                 try { manager.stopServiceDiscovery(this) } catch (_: Exception) {}
             }
-
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
-
-        scanListener?.let {
-            try { manager.stopServiceDiscovery(it) } catch (_: Exception) {}
-        }
+        scanListener?.let { try { manager.stopServiceDiscovery(it) } catch (_: Exception) {} }
         scanListener = listener
-
         try {
             manager.discoverServices("_airplay._tcp.", NsdManager.PROTOCOL_DNS_SD, listener)
         } catch (e: Exception) {
@@ -164,194 +152,128 @@ private fun RelayHome(
     onSelect: (Receiver) -> Unit
 ) {
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Color(0xFF111B2A), Ink, Color(0xFF17132A)))
-        )
+        Modifier.fillMaxSize().background(Color(0xFFF4F5F8))
     ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
+        // Soft colour blooms behind the translucent surfaces.
+        Box(Modifier.size(270.dp).offset(x = 190.dp, y = (-70).dp).clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0x6659C8FF), Color.Transparent))))
+        Box(Modifier.size(240.dp).offset(x = (-115).dp, y = 250.dp).clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0x557D65F2), Color.Transparent))))
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp)
+        ) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 22.dp),
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 30.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(15.dp))
-                        .background(Brush.linearGradient(listOf(Cyan.copy(.35f), Lavender.copy(.35f))))
-                        .border(1.dp, Edge, RoundedCornerShape(15.dp)),
+                    Modifier.size(46.dp).shadow(12.dp, RoundedCornerShape(17.dp))
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF7A65F1), Color(0xFF53BFF4)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Cast, null, tint = Color.White)
+                    Icon(Icons.Rounded.Cast, null, tint = Color.White, modifier = Modifier.size(23.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "VIOLET RELAY",
-                        fontSize = 12.sp,
-                        letterSpacing = 2.sp,
-                        color = Cyan,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text("Mobile", fontSize = 21.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("VIOLET RELAY", fontSize = 11.sp, letterSpacing = 2.2.sp,
+                        color = Violet, fontWeight = FontWeight.ExtraBold)
+                    Text("Mobile", fontSize = 21.sp, color = Ink, fontWeight = FontWeight.Bold)
                 }
-                Surface(
-                    color = Color(0x332CE3B5),
-                    shape = CircleShape,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x665DE8C1))
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(6.dp).background(Color(0xFF62E6BD), CircleShape))
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            "LOCAL",
-                            color = Color(0xFF9DF3D9),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                    }
+                GlassPill {
+                    Box(Modifier.size(7.dp).background(Color(0xFF39C98A), CircleShape))
+                    Spacer(Modifier.width(7.dp))
+                    Text("LOCAL", color = Color(0xFF4B9E7A), fontSize = 10.sp,
+                        letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
+            Text("Your media,", fontSize = 34.sp, lineHeight = 39.sp,
+                color = Ink, fontWeight = FontWeight.Bold)
+            Text("on the big screen.", fontSize = 34.sp, lineHeight = 39.sp,
+                color = Ink, fontWeight = FontWeight.Bold)
             Text(
-                "Your media,\non the big screen.",
-                fontSize = 31.sp,
-                lineHeight = 36.sp,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "Choose a video and find an AirPlay receiver on your Wi-Fi.",
-                color = Color(0xFFABB7CA),
-                fontSize = 14.sp,
-                modifier = Modifier.padding(top = 9.dp, bottom = 22.dp)
+                "A simple way to find a screen on your network.",
+                color = Muted, fontSize = 14.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 26.dp)
             )
 
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.VideoLibrary, null, tint = Cyan, modifier = Modifier.size(23.dp))
-                    Spacer(Modifier.width(10.dp))
+                    GlassIcon(Icons.Rounded.VideoLibrary, Color(0xFF5AAFEF))
+                    Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
+                        Text("MEDIA SOURCE", color = Muted, fontSize = 10.sp,
+                            letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "MEDIA SOURCE",
-                            color = Cyan,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            selectedUri?.lastPathSegment ?: "No video selected",
-                            color = Color.White,
-                            fontSize = 14.sp,
+                            selectedUri?.lastPathSegment ?: "Choose a video to get started",
+                            color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
-                    Button(
-                        onClick = onPick,
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFDAF5FF),
-                            contentColor = Ink
-                        )
-                    ) {
-                        Text("Browse")
-                    }
+                    GradientButton("Browse", onPick)
                 }
             }
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().padding(top = 29.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "AIRPLAY DEVICES",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        status,
-                        color = Color(0xFF9BA9BC),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                    Text("AIRPLAY DEVICES", color = Ink, fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.35.sp, fontSize = 12.sp)
+                    Text(status, color = Muted, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp))
                 }
-                OutlinedButton(
-                    onClick = onScan,
-                    shape = RoundedCornerShape(13.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Edge)
-                ) {
-                    Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp), tint = Cyan)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scan", color = Color.White)
-                }
+                GradientButton("Scan", onScan, compact = true, icon = true)
             }
 
             if (receivers.isEmpty()) {
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Box(
-                        Modifier.fillMaxWidth().height(104.dp),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.Tv, null, tint = Lavender, modifier = Modifier.size(27.dp))
-                            Text(
-                                "No receivers discovered yet",
-                                color = Color.White,
-                                modifier = Modifier.padding(top = 8.dp),
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                "Keep your TV awake and on the same Wi-Fi.",
-                                color = Color(0xFF9BA9BC),
-                                fontSize = 11.sp
-                            )
-                        }
+                        GlassIcon(Icons.Rounded.Tv, Violet, size = 48)
+                        Text("Your screens will appear here", color = Ink,
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 11.dp))
+                        Text("Keep your TV awake and on the same Wi-Fi.",
+                            color = Muted, fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(receivers) { receiver ->
-                        GlassCard(
-                            Modifier.fillMaxWidth().clickable { onSelect(receiver) }
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Tv, null, tint = Cyan, modifier = Modifier.size(25.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(receiver.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "${receiver.host}:${receiver.port}",
-                                        color = Color(0xFF9BA9BC),
-                                        fontSize = 11.sp
-                                    )
-                                }
-                                if (selectedReceiver == receiver) {
-                                    Text("SELECTED", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                } else {
-                                    Icon(Icons.Rounded.ChevronRight, null, tint = Lavender)
-                                }
+                receivers.forEach { receiver ->
+                    GlassCard(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                            .clickable { onSelect(receiver) }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GlassIcon(Icons.Rounded.Tv, Blue)
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(receiver.name, color = Ink, fontWeight = FontWeight.SemiBold)
+                                Text("${receiver.host}:${receiver.port}", color = Muted, fontSize = 11.sp)
+                            }
+                            if (selectedReceiver == receiver) {
+                                Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF42B987))
+                            } else {
+                                Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFF9AA0AD))
                             }
                         }
                     }
                 }
             }
 
-            GlassCard(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp)) {
+            GlassCard(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Info, null, tint = Lavender)
-                    Spacer(Modifier.width(10.dp))
+                    GlassIcon(Icons.Rounded.Info, Violet, size = 34)
+                    Spacer(Modifier.width(11.dp))
                     Text(
-                        "Preview build: device discovery and file selection work. AirPlay media sending is not yet ported.",
-                        color = Color(0xFFBAC4D4),
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
+                        "Preview build: video selection and device discovery work. AirPlay video sending is not implemented yet.",
+                        color = Muted, fontSize = 11.sp, lineHeight = 16.sp
                     )
                 }
             }
@@ -365,14 +287,73 @@ private fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(22.dp))
+        modifier.shadow(15.dp, RoundedCornerShape(25.dp), clip = false)
+            .clip(RoundedCornerShape(25.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xB82D3B50), Color(0x88303A50), Color(0x663C3155))
+                    listOf(Color(0xF7FFFFFF), Color(0xDFFFFFFF), Color(0xBFFFFFFF))
                 )
             )
-            .border(1.dp, Edge, RoundedCornerShape(22.dp))
+            .border(
+                androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(listOf(Color.White, Color(0x99FFFFFF), Color(0x80C9D1E2)))
+                ),
+                RoundedCornerShape(25.dp)
+            )
             .padding(16.dp),
         content = content
     )
+}
+
+@Composable
+private fun GlassPill(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.shadow(8.dp, CircleShape).clip(CircleShape)
+            .background(Color(0xBFFFFFFF))
+            .border(1.dp, GlassEdge, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+@Composable
+private fun GlassIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    size: androidx.compose.ui.unit.Dp = 42.dp
+) {
+    Box(
+        Modifier.size(size).shadow(7.dp, RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(15.dp))
+            .background(Brush.linearGradient(listOf(Color.White, Color(0xFFEFF1F8))))
+            .border(1.dp, Color.White, RoundedCornerShape(15.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.48f))
+    }
+}
+
+@Composable
+private fun GradientButton(
+    label: String,
+    onClick: () -> Unit,
+    compact: Boolean = false,
+    icon: Boolean = false
+) {
+    Row(
+        Modifier.shadow(9.dp, RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(15.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF7965EB), Color(0xFF55B9F2))))
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon) {
+            Icon(Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
 }
