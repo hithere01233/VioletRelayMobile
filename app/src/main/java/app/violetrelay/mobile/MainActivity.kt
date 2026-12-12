@@ -235,7 +235,7 @@ private fun RelayHome(
                         Modifier.fillMaxWidth().padding(vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        GlassIcon(Icons.Rounded.Tv, Violet, size = 48)
+                        GlassIcon(Icons.Rounded.Tv, Violet, size = 48.dp)
                         Text("Your screens will appear here", color = Ink,
                             fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 11.dp))
@@ -269,7 +269,7 @@ private fun RelayHome(
 
             GlassCard(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassIcon(Icons.Rounded.Info, Violet, size = 34)
+                    GlassIcon(Icons.Rounded.Info, Violet, size = 34.dp)
                     Spacer(Modifier.width(11.dp))
                     Text(
                         "Preview build: video selection and device discovery work. AirPlay video sending is not implemented yet.",
