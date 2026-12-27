@@ -2,7 +2,7 @@ name: Build Violet Relay Mobile APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/dlna-hisense-casting]
   workflow_dispatch:
 
 permissions:
