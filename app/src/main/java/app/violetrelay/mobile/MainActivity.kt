@@ -2,8 +2,6 @@ package app.violetrelay.mobile
 
 import android.content.Context
 import android.net.Uri
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,15 +40,14 @@ private val Violet = Color(0xFF7758E8)
 private val Blue = Color(0xFF55B9F5)
 private val GlassEdge = Color(0xFFFFFFFF)
 
-data class Receiver(val name: String, val host: String, val port: Int)
+data class Receiver(val name: String, val host: String, val port: Int, val controlUrl: String = "")
 
 class MainActivity : ComponentActivity() {
-    private var nsd: NsdManager? = null
     private val found = mutableStateListOf<Receiver>()
     private var selectedUri by mutableStateOf<Uri?>(null)
     private var scanStatus by mutableStateOf("Ready to discover AirPlay devices")
-    private var scanListener: NsdManager.DiscoveryListener? = null
     private var selectedReceiver by mutableStateOf<Receiver?>(null)
+    private var dlnaCaster: DlnaCaster? = null
 
     private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -66,7 +63,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        nsd = getSystemService(Context.NSD_SERVICE) as NsdManager
+        dlnaCaster = DlnaCaster(this)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -84,59 +81,29 @@ class MainActivity : ComponentActivity() {
                     selectedReceiver = selectedReceiver,
                     status = scanStatus,
                     onPick = { pickVideo.launch(arrayOf("video/*")) },
-                    onScan = { scanAirPlay() },
-                    onSelect = { selectedReceiver = it }
+                    onScan = { scanDevices() },
+                    onSelect = { selectedReceiver = it },
+                    onCast = { val uri = selectedUri; val receiver = selectedReceiver; if (uri != null && receiver != null) dlnaCaster?.cast(uri, DlnaReceiver(receiver.name, receiver.host, receiver.controlUrl)) { message -> runOnUiThread { scanStatus = message } } }
                 )
             }
         }
     }
 
-    private fun scanAirPlay() {
+    private fun scanDevices() {
         found.clear()
-        scanStatus = "Searching your local network…"
-        val manager = nsd ?: return
-        val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) {
-                runOnUiThread { scanStatus = "Searching your local network…" }
+        selectedReceiver = null
+        scanStatus = "Searching for DLNA TVs on your Wi-Fi…"
+        dlnaCaster?.discover { devices ->
+            runOnUiThread {
+                found.clear()
+                found.addAll(devices.map { Receiver(it.name, it.host, 0, it.controlUrl) })
+                scanStatus = if (found.isEmpty()) "Searching for DLNA TVs…" else found.size.toString() + " TV(s) found"
             }
-            override fun onServiceFound(service: NsdServiceInfo) {
-                manager.resolveService(service, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        val host = info.host?.hostAddress ?: return
-                        val item = Receiver(info.serviceName, host, info.port)
-                        runOnUiThread {
-                            if (found.none { it.name == item.name && it.host == item.host }) found.add(item)
-                            scanStatus = "${found.size} receiver(s) found"
-                        }
-                    }
-                })
-            }
-            override fun onServiceLost(service: NsdServiceInfo) {
-                runOnUiThread {
-                    found.removeAll { it.name == service.serviceName }
-                    if (selectedReceiver?.name == service.serviceName) selectedReceiver = null
-                    scanStatus = "${found.size} receiver(s) found"
-                }
-            }
-            override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                runOnUiThread { scanStatus = "Discovery failed ($errorCode)" }
-                try { manager.stopServiceDiscovery(this) } catch (_: Exception) {}
-            }
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
-        }
-        scanListener?.let { try { manager.stopServiceDiscovery(it) } catch (_: Exception) {} }
-        scanListener = listener
-        try {
-            manager.discoverServices("_airplay._tcp.", NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (e: Exception) {
-            scanStatus = "Could not start discovery: ${e.message ?: "unknown error"}"
         }
     }
 
     override fun onDestroy() {
-        try { scanListener?.let { nsd?.stopServiceDiscovery(it) } } catch (_: Exception) {}
+        dlnaCaster?.stopServer()
         super.onDestroy()
     }
 }
@@ -149,7 +116,8 @@ private fun RelayHome(
     status: String,
     onPick: () -> Unit,
     onScan: () -> Unit,
-    onSelect: (Receiver) -> Unit
+    onSelect: (Receiver) -> Unit,
+    onCast: () -> Unit
 ) {
     Box(
         Modifier.fillMaxSize().background(Color(0xFFF4F5F8))
@@ -194,7 +162,7 @@ private fun RelayHome(
             Text("on the big screen.", fontSize = 34.sp, lineHeight = 39.sp,
                 color = Ink, fontWeight = FontWeight.Bold)
             Text(
-                "A simple way to find a screen on your network.",
+                "Find your TV and send a video over your local Wi-Fi.",
                 color = Muted, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 10.dp, bottom = 26.dp)
             )
@@ -221,7 +189,7 @@ private fun RelayHome(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("AIRPLAY DEVICES", color = Ink, fontWeight = FontWeight.Bold,
+                    Text("TV DEVICES", color = Ink, fontWeight = FontWeight.Bold,
                         letterSpacing = 1.35.sp, fontSize = 12.sp)
                     Text(status, color = Muted, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 4.dp))
@@ -255,7 +223,7 @@ private fun RelayHome(
                             Spacer(Modifier.width(13.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(receiver.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                                Text("${receiver.host}:${receiver.port}", color = Muted, fontSize = 11.sp)
+                                Text(receiver.host, color = Muted, fontSize = 11.sp)
                             }
                             if (selectedReceiver == receiver) {
                                 Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF42B987))
@@ -267,12 +235,17 @@ private fun RelayHome(
                 }
             }
 
+            if (selectedUri != null && selectedReceiver != null) {
+                GradientButton("Cast to TV", onCast)
+                Spacer(Modifier.height(14.dp))
+            }
+
             GlassCard(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlassIcon(Icons.Rounded.Info, Violet, size = 34.dp)
                     Spacer(Modifier.width(11.dp))
                     Text(
-                        "Preview build: video selection and device discovery work. AirPlay video sending is not implemented yet.",
+                        "DLNA casting streams your selected video over Wi-Fi. Your TV must support the video format.",
                         color = Muted, fontSize = 11.sp, lineHeight = 16.sp
                     )
                 }
