@@ -2,6 +2,9 @@ package app.violetrelay.mobile
 
 import android.content.Context
 import android.net.Uri
+import com.airsonic.sender.api.AirDevice
+import com.airsonic.sender.api.DeviceListener
+import com.airsonic.sender.discovery.AirplayDiscovery
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -40,14 +43,14 @@ private val Violet = Color(0xFF7758E8)
 private val Blue = Color(0xFF55B9F5)
 private val GlassEdge = Color(0xFFFFFFFF)
 
-data class Receiver(val name: String, val host: String, val port: Int, val controlUrl: String = "")
+data class Receiver(val name: String, val host: String, val port: Int, val device: AirDevice)
 
 class MainActivity : ComponentActivity() {
     private val found = mutableStateListOf<Receiver>()
     private var selectedUri by mutableStateOf<Uri?>(null)
     private var scanStatus by mutableStateOf("Ready to discover AirPlay devices")
     private var selectedReceiver by mutableStateOf<Receiver?>(null)
-    private var dlnaCaster: DlnaCaster? = null
+    private var airplayDiscovery: AirplayDiscovery? = null
 
     private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -63,7 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dlnaCaster = DlnaCaster(this)
+        airplayDiscovery = AirplayDiscovery(this)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -83,7 +86,7 @@ class MainActivity : ComponentActivity() {
                     onPick = { pickVideo.launch(arrayOf("video/*")) },
                     onScan = { scanDevices() },
                     onSelect = { selectedReceiver = it },
-                    onCast = { val uri = selectedUri; val receiver = selectedReceiver; if (uri != null && receiver != null) dlnaCaster?.cast(uri, DlnaReceiver(receiver.name, receiver.host, receiver.controlUrl)) { message -> runOnUiThread { scanStatus = message } } }
+                    onCast = { scanStatus = "AirPlay video session is not wired yet. Device discovery is ready." }
                 )
             }
         }
@@ -103,7 +106,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        dlnaCaster?.stopServer()
+        airplayDiscovery?.stop()
         super.onDestroy()
     }
 }
@@ -162,7 +165,7 @@ private fun RelayHome(
             Text("on the big screen.", fontSize = 34.sp, lineHeight = 39.sp,
                 color = Ink, fontWeight = FontWeight.Bold)
             Text(
-                "Find your TV and send a video over your local Wi-Fi.",
+                "Find AirPlay receivers on your local Wi-Fi.",
                 color = Muted, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 10.dp, bottom = 26.dp)
             )
@@ -189,7 +192,7 @@ private fun RelayHome(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("TV DEVICES", color = Ink, fontWeight = FontWeight.Bold,
+                    Text("AIRPLAY DEVICES", color = Ink, fontWeight = FontWeight.Bold,
                         letterSpacing = 1.35.sp, fontSize = 12.sp)
                     Text(status, color = Muted, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 4.dp))
@@ -207,7 +210,7 @@ private fun RelayHome(
                         Text("Your screens will appear here", color = Ink,
                             fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 11.dp))
-                        Text("Keep your TV awake and on the same Wi-Fi.",
+                        Text("Keep AirPlay enabled and use the same Wi-Fi.",
                             color = Muted, fontSize = 12.sp,
                             modifier = Modifier.padding(top = 4.dp))
                     }
@@ -245,7 +248,7 @@ private fun RelayHome(
                     GlassIcon(Icons.Rounded.Info, Violet, size = 34.dp)
                     Spacer(Modifier.width(11.dp))
                     Text(
-                        "DLNA casting streams your selected video over Wi-Fi. Your TV must support the video format.",
+                        "Native AirPlay receiver discovery. Video playback support is being integrated and may vary by TV.",
                         color = Muted, fontSize = 11.sp, lineHeight = 16.sp
                     )
                 }
