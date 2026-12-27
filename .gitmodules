@@ -1,0 +1,3 @@
+[submodule "airsonic"]
+	path = airsonic
+	url = https://github.com/chunguangwei/AirSonic.git
