@@ -4,4 +4,5 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "VioletRelayMobile"
-include(":app")
+include(":app", ":airsonic-sender")
+project(":airsonic-sender").projectDir = file("airsonic/airsonic-sender")
