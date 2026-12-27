@@ -76,7 +76,8 @@ class DlnaCaster(private val context: Context) {
         }
     }
 
-    private fun resolve(location: String): DlnaReceiver? = try {
+    private fun resolve(location: String): DlnaReceiver? {
+        return try {
         val url = URL(location)
         if (url.protocol != "http" || !isPrivate(url.host)) return null
         val xml = url.openConnection().apply {
@@ -92,7 +93,8 @@ class DlnaCaster(private val context: Context) {
         val control = URL(url, path)
         if (control.protocol != "http" || !isPrivate(control.host)) return null
         DlnaReceiver(name, url.host, control.toString())
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 
     private fun isPrivate(host: String): Boolean = try {
         val a = InetAddress.getByName(host)
